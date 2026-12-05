@@ -520,22 +520,30 @@ function solveTwoPhase(cube, { maxLength = 22, nodeBudget = Infinity } = {}) {
   let spent = 0;
   let stop = false;
 
+  // Cached table references (identical traversal, less lookup overhead).
+  const flipT = T.flip, twistT = T.twist, sliceT = T.sliceSorted;
+  const cpT = T.cornerPerm, epT = T.udEdgePerm;
+  const pruneFS = T.pruneFlipSlice, pruneTS = T.pruneTwistSlice;
+  const pruneC = T.pruneCorner, pruneE = T.pruneEdge;
+  const NSP = N.slicePos;
+
   const dist1 = (flip, twist, slice) =>
-    Math.max(T.pruneFlipSlice[flip * N.slicePos + slice], T.pruneTwistSlice[twist * N.slicePos + slice]);
+    Math.max(pruneFS[flip * NSP + slice], pruneTS[twist * NSP + slice]);
   const dist2 = (cp, ep, sp, par) =>
-    Math.max(T.pruneCorner[(cp * 24 + sp) * 2 + par], T.pruneEdge[(ep * 24 + sp) * 2 + par]);
+    Math.max(pruneC[(cp * 24 + sp) * 2 + par], pruneE[(ep * 24 + sp) * 2 + par]);
 
   function phase2(depth, togo, cp, ep, sp, par, last) {
     if (++spent > nodeBudget) { stop = true; return false; }
-    if (togo === 0) return dist2(cp, ep, sp, par) === 0;
     if (dist2(cp, ep, sp, par) > togo) return false;
+    if (togo === 0) return true; // dist2 === 0 here, by the check above
     const next = NEXT2[last];
+    const cpRow = cp * 18, epRow = ep * 18, spRow = sp * 18;
     for (let k = 0; k < next.length; k++) {
       const m = next[k];
       path[depth] = m;
       if (phase2(depth + 1, togo - 1,
-        T.cornerPerm[cp * 18 + m], T.udEdgePerm[ep * 18 + m],
-        T.sliceSorted[sp * 18 + m] % 24, par ^ PARITY_MOVE[m], (m / 3) | 0)) return true;
+        cpT[cpRow + m], epT[epRow + m],
+        sliceT[spRow + m] % 24, par ^ PARITY_MOVE[m], (m / 3) | 0)) return true;
       if (stop) return false;
     }
     return false;
@@ -571,11 +579,12 @@ function solveTwoPhase(cube, { maxLength = 22, nodeBudget = Infinity } = {}) {
     }
     if (dist1(flip, twist, slice) > togo) return;
     const next = NEXT1[last];
+    const flipRow = flip * 18, twistRow = twist * 18, sliceRow = slice * 24 * 18;
     for (let k = 0; k < next.length; k++) {
       const m = next[k];
       path[depth] = m;
-      phase1(depth + 1, togo - 1, T.flip[flip * 18 + m], T.twist[twist * 18 + m],
-        (T.sliceSorted[(slice * 24) * 18 + m] / 24) | 0, (m / 3) | 0);
+      phase1(depth + 1, togo - 1, flipT[flipRow + m], twistT[twistRow + m],
+        (sliceT[sliceRow + m] / 24) | 0, (m / 3) | 0);
       if (stop) return;
     }
   }
@@ -692,7 +701,7 @@ import { join } from 'node:path';
 
 const INPUT_DIR = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const VIEW_BUDGETS = [8000000, 4000000, 4000000, 4000000, 4000000, 4000000];
+const VIEW_BUDGETS = [16000000, 8000000, 8000000, 8000000, 8000000, 8000000];
 
 initTables();
 for (const id of readdirSync(INPUT_DIR).sort()) {
